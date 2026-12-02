@@ -5,6 +5,8 @@ export type Participant = {
   name: string;
   status: ParticipantStatus;
   hasWon?: boolean;
+  prizeCategoriesWon?: PrizeCategory[];
+  hasUncategorizedWin?: boolean;
   role: 'EMPLOYEE' | 'INTERN';
   createdAt: string;
   activatedAt?: string | null;
@@ -12,10 +14,12 @@ export type Participant = {
   qrCode?: string;
 };
 
+export type PrizeCategory = 'MINOR' | 'MAJOR' | 'INTERN_GUESTS';
+
 export type Prize = {
   id: string;
   name: string;
-  category: 'MINOR' | 'MAJOR';
+  category: PrizeCategory;
   description: string;
   remaining: number;
 };
@@ -42,12 +46,20 @@ export type HostPayload = {
     isLocal: boolean;
     mode: 'wifi' | 'public' | 'local';
   };
+  clawSettings?: {
+    prizeCategory: PrizeCategory;
+  };
+  qrAccess?: {
+    openAt: string | null;
+    closed: boolean;
+  };
 };
 
 export type GuestPayload = {
   valid: boolean;
-  status?: 'activated' | 'already' | 'invalid' | 'already-won';
+  status?: 'activated' | 'already' | 'invalid' | 'already-won' | 'not-open-yet' | 'closed';
   message: string;
+  qrOpenAt?: string | null;
   participant?: {
     name: string;
   };
