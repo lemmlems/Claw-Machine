@@ -22,7 +22,7 @@ const deleteParticipantsSchema = z.object({
 });
 const prizeSchema = z.object({
   name: z.string().trim().min(1).max(80),
-  category: z.enum(['MINOR', 'MAJOR']),
+  category: z.enum(['MINOR', 'MAJOR', 'INTERN_GUESTS']),
   description: z.string().trim().max(200).default(''),
   remaining: z.number().int().min(0).max(1000),
 });
@@ -385,9 +385,7 @@ apiRouter.patch('/participants/:id/role', asyncRoute(async (req, res) => {
 }));
 
 const clawSettingsSchema = z.object({
-  prizeCategory: z.enum(['MINOR', 'MAJOR']).optional(),
-  minorInternsOnly: z.boolean().optional(),
-  resetPool: z.boolean().optional(),
+  prizeCategory: z.enum(['MINOR', 'MAJOR', 'INTERN_GUESTS']).optional(),
 });
 
 apiRouter.post('/events/claw-settings', asyncRoute(async (req, res) => {
@@ -396,14 +394,7 @@ apiRouter.post('/events/claw-settings', asyncRoute(async (req, res) => {
     res.status(400).json({ message: 'Invalid claw settings.' });
     return;
   }
-  const event = await ensureEvent();
   const settings = setClawSettings(parsed.data);
-  if (parsed.data.resetPool) {
-    await prisma.participant.updateMany({
-      where: { eventId: event.id, status: 'WON' },
-      data: { status: 'ACTIVE' },
-    });
-  }
   const payload = await getEventPayload();
   broadcastState(payload);
   res.json({ ok: true, clawSettings: settings, payload });
@@ -425,28 +416,31 @@ apiRouter.post('/events/select-winner', asyncRoute(async (req, res) => {
   const currentSettings = getClawSettings();
   const prizeCategory = req.body?.prizeCategory === 'MAJOR'
     ? 'MAJOR'
+    : req.body?.prizeCategory === 'INTERN_GUESTS'
+      ? 'INTERN_GUESTS'
     : req.body?.prizeCategory === 'MINOR'
       ? 'MINOR'
       : currentSettings.prizeCategory;
-  const minorInternsOnly = prizeCategory === 'MAJOR'
-    ? false
-    : typeof req.body?.minorInternsOnly === 'boolean'
-      ? req.body.minorInternsOnly
-      : currentSettings.minorInternsOnly;
-  const result = await pickWinner(removeWinner, prizeCategory, minorInternsOnly);
+  const result = await pickWinner(removeWinner, prizeCategory);
   if (!result) {
+    const roleLabel = prizeCategory === 'INTERN_GUESTS' ? 'interns or guests' : 'employees';
+    const prizeLabel = prizeCategory === 'INTERN_GUESTS'
+      ? 'Interns and Guests'
+      : prizeCategory === 'MAJOR'
+        ? 'Major'
+        : 'Minor';
     res.status(400).json({
-      message: prizeCategory === 'MAJOR'
-        ? 'No eligible arrived employees are in the pool for a Major Prize.'
-        : minorInternsOnly
-          ? 'No eligible arrived interns or guests are in the pool for a Minor Prize.'
-          : 'No guests have arrived yet. The ballroom awaits.',
+      message: `No eligible arrived ${roleLabel} are in the pool for ${prizeLabel}.`,
     });
     return;
   }
 
   const { participant } = result;
-  const label = prizeCategory === 'MAJOR' ? 'Major Prize' : 'Minor Prize';
+  const label = prizeCategory === 'INTERN_GUESTS'
+    ? 'Interns and Guests Prize'
+    : prizeCategory === 'MAJOR'
+      ? 'Major Prize'
+      : 'Minor Prize';
   const message = `${label} · Dearest, you are the Diamond of the Season! 💎`;
   const announcement = {
     participantId: participant.id,

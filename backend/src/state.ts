@@ -7,15 +7,13 @@ export type WinnerAnnouncement = {
 };
 
 export type ClawSettings = {
-  prizeCategory: 'MINOR' | 'MAJOR';
-  minorInternsOnly: boolean;
+  prizeCategory: 'MINOR' | 'MAJOR' | 'INTERN_GUESTS';
 };
 
 let latestWinner: WinnerAnnouncement | null = null;
 const gossipFeed: string[] = [];
 let clawSettings: ClawSettings = {
   prizeCategory: 'MINOR',
-  minorInternsOnly: false,
 };
 
 export function getLatestWinner() {
@@ -33,15 +31,12 @@ export function getClawSettings(): ClawSettings {
 export function setClawSettings(next: Partial<ClawSettings>): ClawSettings {
   const prizeCategory = next.prizeCategory === 'MAJOR'
     ? 'MAJOR'
+    : next.prizeCategory === 'INTERN_GUESTS'
+      ? 'INTERN_GUESTS'
     : next.prizeCategory === 'MINOR'
       ? 'MINOR'
       : clawSettings.prizeCategory;
-  const minorInternsOnly = prizeCategory === 'MAJOR'
-    ? false
-    : typeof next.minorInternsOnly === 'boolean'
-      ? next.minorInternsOnly
-      : clawSettings.minorInternsOnly;
-  clawSettings = { prizeCategory, minorInternsOnly };
+  clawSettings = { prizeCategory };
   return getClawSettings();
 }
 

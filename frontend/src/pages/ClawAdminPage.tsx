@@ -37,12 +37,10 @@ export function ClawAdminPage({ onLogout }: { onLogout: () => void }) {
   }, [refreshHost]);
 
   const prizeCategory = hostState?.clawSettings?.prizeCategory ?? 'MINOR';
-  const minorInternsOnly = prizeCategory === 'MINOR' && Boolean(hostState?.clawSettings?.minorInternsOnly);
+  const internGuestMode = prizeCategory === 'INTERN_GUESTS';
 
   const updateClawSettings = async (next: {
-    prizeCategory: 'MINOR' | 'MAJOR';
-    minorInternsOnly: boolean;
-    resetPool: boolean;
+    prizeCategory: 'MINOR' | 'MAJOR' | 'INTERN_GUESTS';
   }) => {
     setIsUpdatingMode(true);
     setFormError(null);
@@ -57,13 +55,11 @@ export function ClawAdminPage({ onLogout }: { onLogout: () => void }) {
       } else {
         await refreshHost();
       }
-      if (next.prizeCategory === 'MAJOR') {
-        setStatusNotice('Major Prizes active — only Employees are shown on the Promenade Claw.');
-      } else if (next.minorInternsOnly) {
-        setStatusNotice('Minor Prizes active — only Interns and Guests are shown on the Promenade Claw.');
-      } else {
-        setStatusNotice('Minor Prizes active — all arrived guests are shown on the Promenade Claw.');
-      }
+      const modeLabel = next.prizeCategory === 'INTERN_GUESTS'
+        ? 'Interns and Guests'
+        : `${next.prizeCategory === 'MAJOR' ? 'Major' : 'Minor'} Prizes`;
+      const roleLabel = next.prizeCategory === 'INTERN_GUESTS' ? 'Interns and Guests' : 'Employees';
+      setStatusNotice(`${modeLabel} active — only ${roleLabel} are shown on the Promenade Claw.`);
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Unable to update prize mode.');
     } finally {
@@ -84,12 +80,11 @@ export function ClawAdminPage({ onLogout }: { onLogout: () => void }) {
         body: JSON.stringify({ name: trimmed, role: guestRole, arrived: true }),
       });
       setGuestName('');
-      if (prizeCategory === 'MAJOR' && guestRole === 'INTERN') {
-        setStatusNotice(`${trimmed} added as Intern / Guest (will appear in Minor Prizes mode).`);
-      } else if (prizeCategory === 'MINOR' && minorInternsOnly && guestRole === 'EMPLOYEE') {
-        setStatusNotice(`${trimmed} added as Employee (will appear when "Only for intern and guests" is unchecked).`);
+      const selectedRole = internGuestMode ? 'INTERN' : 'EMPLOYEE';
+      if (guestRole !== selectedRole) {
+        setStatusNotice(`${trimmed} added as ${guestRole === 'EMPLOYEE' ? 'an Employee' : 'Intern / Guest'}. Select ${guestRole === 'EMPLOYEE' ? 'Minor or Major Prizes' : 'Only for intern and guests'} to show them on the Promenade Claw.`);
       } else {
-        setStatusNotice(`${trimmed} has been added to the Promenade Claw.`);
+        setStatusNotice(`${trimmed} added as ${guestRole === 'EMPLOYEE' ? 'an Employee' : 'Intern / Guest'} and is shown on the Promenade Claw.`);
       }
       await refreshHost();
     } catch (error) {
@@ -107,20 +102,27 @@ export function ClawAdminPage({ onLogout }: { onLogout: () => void }) {
     );
   }
 
-  const activeParticipants = hostState.participants.filter((p) => p.status === 'ACTIVE');
-  const activeEmployees = activeParticipants.filter((p) => p.role === 'EMPLOYEE');
-  const activeInterns = activeParticipants.filter((p) => p.role === 'INTERN');
-  const eligibleInClaw = activeParticipants.filter((p) => {
-    if (prizeCategory === 'MAJOR') return p.role === 'EMPLOYEE';
-    if (minorInternsOnly) return p.role === 'INTERN';
-    return true;
+  const eligibleInClaw = hostState.participants.filter((participant) => {
+    const roleMatchesMode = internGuestMode
+      ? participant.role === 'INTERN'
+      : participant.role === 'EMPLOYEE';
+    if (!roleMatchesMode || (participant.status !== 'ACTIVE' && participant.status !== 'WON')) {
+      return false;
+    }
+    if (participant.status === 'ACTIVE') return true;
+    return !participant.hasUncategorizedWin && !participant.prizeCategoriesWon?.includes(prizeCategory);
   });
+  const activeEmployees = hostState.participants.filter(
+    (participant) => (participant.status === 'ACTIVE' || participant.status === 'WON') && participant.role === 'EMPLOYEE',
+  );
+  const activeInterns = hostState.participants.filter(
+    (participant) => (participant.status === 'ACTIVE' || participant.status === 'WON') && participant.role === 'INTERN',
+  );
 
-  const activeModeSummary = prizeCategory === 'MAJOR'
-    ? 'Major Prizes · Employees Only'
-    : minorInternsOnly
-      ? 'Minor Prizes · Only Interns & Guests'
-      : 'Minor Prizes · All Arrived Guests';
+  const activeModeSummary = internGuestMode
+    ? 'Interns & Guests'
+    : `${prizeCategory === 'MAJOR' ? 'Major' : 'Minor'} Prizes · Employees`;
+  const activeRoleLabel = internGuestMode ? 'Interns and Guests' : 'Employees';
 
   return (
     <div className="app-shell">
@@ -180,12 +182,6 @@ export function ClawAdminPage({ onLogout }: { onLogout: () => void }) {
         </aside>
 
         <main className="panel main-panel">
-          <div className="ticker" aria-live="polite">
-            {(hostState.gossip.length > 0 ? hostState.gossip : ['The Promenade Claw is ready for your command.']).map((line, index) => (
-              <span key={`${index}-${line}`}>{line}</span>
-            ))}
-          </div>
-
           <section className="list-panel claw-admin-prize-panel">
             <div className="claw-admin-prize-header">
               <div>
@@ -198,54 +194,45 @@ export function ClawAdminPage({ onLogout }: { onLogout: () => void }) {
             <div className="claw-admin-mode-bar" role="group" aria-label="Prize category selection">
               <button
                 type="button"
-                className={`claw-prize-button ${prizeCategory === 'MINOR' ? 'active' : ''}`}
+                className="claw-prize-button"
                 aria-pressed={prizeCategory === 'MINOR'}
                 disabled={isUpdatingMode}
                 onClick={() => void updateClawSettings({
                   prizeCategory: 'MINOR',
-                  minorInternsOnly,
-                  resetPool: true,
                 })}
               >
                 Minor Prizes
               </button>
               <button
                 type="button"
-                className={`claw-prize-button ${prizeCategory === 'MAJOR' ? 'active' : ''}`}
+                className="claw-prize-button"
                 aria-pressed={prizeCategory === 'MAJOR'}
                 disabled={isUpdatingMode}
                 onClick={() => void updateClawSettings({
                   prizeCategory: 'MAJOR',
-                  minorInternsOnly: false,
-                  resetPool: true,
                 })}
               >
                 Major Prizes
               </button>
+              <button
+                type="button"
+                className="claw-prize-button"
+                aria-pressed={internGuestMode}
+                disabled={isUpdatingMode}
+                onClick={() => void updateClawSettings({
+                  prizeCategory: 'INTERN_GUESTS',
+                })}
+              >
+                Only for intern and guests
+              </button>
             </div>
-
-            {prizeCategory === 'MINOR' && (
-              <label className="claw-intern-only-checkbox">
-                <input
-                  type="checkbox"
-                  checked={minorInternsOnly}
-                  disabled={isUpdatingMode}
-                  onChange={(event) => void updateClawSettings({
-                    prizeCategory: 'MINOR',
-                    minorInternsOnly: event.target.checked,
-                    resetPool: false,
-                  })}
-                />
-                <span>Only for intern and guests</span>
-              </label>
-            )}
           </section>
 
           <section className="list-panel">
             <div className="claw-admin-prize-header">
               <div>
                 <p className="eyebrow">Live Vitrine Preview</p>
-                <h2>Guests Currently on the Claw ({eligibleInClaw.length})</h2>
+                <h2>{activeRoleLabel} Currently on the Claw ({eligibleInClaw.length})</h2>
               </div>
               <a
                 href="/claw"
@@ -260,7 +247,7 @@ export function ClawAdminPage({ onLogout }: { onLogout: () => void }) {
 
             <div className="claw-admin-roster">
               {eligibleInClaw.length === 0 ? (
-                <p className="empty-state">No eligible guests are currently in the claw vitrine.</p>
+                <p className="empty-state">No eligible {activeRoleLabel} are currently in the claw vitrine.</p>
               ) : (
                 eligibleInClaw.map((participant) => (
                   <div key={participant.id} className="claw-admin-roster-item">

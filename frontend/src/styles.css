@@ -445,6 +445,20 @@ h1, h2, h3, h4 {
   background: rgba(224, 214, 176, 0.5);
 }
 
+.guest-search {
+  margin-bottom: 16px;
+}
+
+.guest-search input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 16px;
+  border: 1px solid var(--outline);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
 .winner-reveal {
   background: linear-gradient(135deg, rgba(234, 206, 130, 0.34), rgba(255,255,255,0.38));
   border: 1px solid rgba(180, 130, 41, 0.42);
@@ -476,6 +490,19 @@ h1, h2, h3, h4 {
   flex-direction: column;
   gap: 12px;
   margin-top: 14px;
+}
+
+.pagination-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.pagination-controls span {
+  color: var(--muted);
+  font-size: 0.82rem;
 }
 
 .guest-card-item {
@@ -1137,14 +1164,15 @@ h1, h2, h3, h4 {
 
 .claw-admin-mode-bar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 12px;
 }
 
 .claw-prize-button {
+  min-width: 0;
   border: 1px solid rgba(134, 92, 26, 0.36);
   border-radius: 999px;
-  padding: 12px 24px;
+  padding: 12px clamp(8px, 2vw, 24px);
   background: rgba(255, 255, 255, 0.54);
   color: var(--midnight);
   cursor: pointer;
@@ -1159,7 +1187,7 @@ h1, h2, h3, h4 {
   transform: translateY(-1px);
 }
 
-.claw-prize-button.active {
+.claw-prize-button[aria-pressed='true'] {
   background: linear-gradient(135deg, #f7d9b5, #d9b773);
   color: #341b1d;
   border-color: rgba(180, 130, 41, 0.85);
@@ -1172,41 +1200,11 @@ h1, h2, h3, h4 {
   border-color: rgba(201, 168, 76, 0.48);
 }
 
-:root[data-theme='dark'] .claw-prize-button.active {
+:root[data-theme='dark'] .claw-prize-button[aria-pressed='true'] {
   color: #1a1412;
   background: linear-gradient(135deg, #f7dfad, #c9a84c);
   border-color: rgba(226, 199, 111, 0.9);
   box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
-}
-
-.claw-intern-only-checkbox {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  align-self: flex-start;
-  padding: 10px 16px;
-  border-radius: 14px;
-  border: 1px solid rgba(134, 92, 26, 0.34);
-  background: rgba(255, 255, 255, 0.5);
-  color: var(--midnight);
-  font-size: 0.86rem;
-  font-weight: 500;
-  cursor: pointer;
-  user-select: none;
-}
-
-.claw-intern-only-checkbox input[type='checkbox'] {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--gold-deep);
-  cursor: pointer;
-}
-
-:root[data-theme='dark'] .claw-intern-only-checkbox {
-  background: rgba(20, 28, 44, 0.78);
-  border-color: rgba(201, 168, 76, 0.42);
-  color: var(--on-surface);
 }
 
 .claw-admin-roster {

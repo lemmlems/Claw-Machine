@@ -30,7 +30,7 @@ export async function getEventPayload() {
   const address = getAddressState(event.publicBaseUrl);
   const participants = await prisma.participant.findMany({
     where: { eventId: event.id },
-    include: { winners: { select: { id: true } } },
+    include: { winners: { select: { id: true, prizeCategory: true } } },
     orderBy: { createdAt: 'asc' },
   });
 
@@ -38,6 +38,12 @@ export async function getEventPayload() {
     participants.map(async ({ winners, ...participant }) => ({
       ...(await prepareParticipant(participant, address.url)),
       hasWon: participant.status === 'WON' || winners.length > 0,
+      prizeCategoriesWon: winners.flatMap(({ prizeCategory }) =>
+        prizeCategory === 'MINOR' || prizeCategory === 'MAJOR' || prizeCategory === 'INTERN_GUESTS'
+          ? [prizeCategory]
+          : [],
+      ),
+      hasUncategorizedWin: winners.some(({ prizeCategory }) => prizeCategory === null),
     })),
   );
   const prizes = await prisma.prize.findMany({

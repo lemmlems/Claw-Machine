@@ -470,8 +470,8 @@
 
     .cutscene-stage {
       position: relative;
-      width: min(560px, 94vw);
-      min-height: 420px;
+      width: min(820px, 96vw);
+      min-height: clamp(420px, 70vh, 560px);
       display: grid;
       place-items: center;
     }
@@ -633,8 +633,8 @@
     .cutscene-scroll {
       position: relative;
       z-index: 4;
-      width: min(480px, 92vw);
-      padding: 36px 32px 30px;
+      width: min(760px, 94vw);
+      padding: clamp(40px, 6vw, 72px) clamp(28px, 5vw, 64px);
       border-radius: 30px;
       border: 1px solid rgba(201, 168, 76, 0.78);
       background:
@@ -689,9 +689,9 @@
     }
 
     .cutscene-scroll h2 {
-      font-size: clamp(2.5rem, 4.5vw, 3.8rem);
-      margin: 10px 0 12px;
-      line-height: 1.05;
+      font-size: clamp(3rem, 8vw, 6.5rem);
+      margin: 18px 0 28px;
+      line-height: 1;
       overflow-wrap: anywhere;
     }
 
@@ -1042,7 +1042,6 @@
         <div class="cutscene-scroll">
           <p class="eyebrow" id="cutsceneKicker">The Diamond of the Season</p>
           <h2 id="cutsceneWinnerName"></h2>
-          <p id="cutsceneMessage">Dearest, you are the Diamond of the Season!</p>
           <button id="closeCutsceneButton" class="primary-button" type="button">Continue the Ball</button>
         </div>
 
@@ -1091,7 +1090,6 @@
       let history = [];
       let liveMode = false;
       let prizeMode = "MINOR";
-      let minorInternsOnly = false;
       let fullSampleNames = sampleNames.slice();
       let latestLiveParticipants = [];
       let queuedLivePayload = null;
@@ -1115,25 +1113,36 @@
       let cutsceneTimers = [];
       let activeCutsceneResolver = null;
 
-      function isRoleEligible(role, mode = prizeMode, internsOnly = minorInternsOnly) {
+      function isRoleEligible(role, mode = prizeMode) {
         const normalized = String(role || "EMPLOYEE").toUpperCase();
-        if (mode === "MAJOR") return normalized === "EMPLOYEE";
-        if (internsOnly) return normalized === "INTERN";
-        return true;
+        return mode === "INTERN_GUESTS" ? normalized === "INTERN" : normalized === "EMPLOYEE";
       }
 
-      function getModeBadgeText(mode = prizeMode, internsOnly = minorInternsOnly) {
+      function isParticipantEligible(participant, mode = prizeMode) {
+        if (!isRoleEligible(participant.role, mode)) return false;
+        if (!removeWinner || participant.status !== "WON") return true;
+        if (participant.hasUncategorizedWin) return false;
+        return !Array.isArray(participant.prizeCategoriesWon) || !participant.prizeCategoriesWon.includes(mode);
+      }
+
+      function isBallEligible(ball, mode = prizeMode) {
+        if (!isRoleEligible(ball.role, mode)) return false;
+        if (!removeWinner || ball.status !== "WON") return true;
+        if (ball.hasUncategorizedWin) return false;
+        return !Array.isArray(ball.prizeCategoriesWon) || !ball.prizeCategoriesWon.includes(mode);
+      }
+
+      function getModeBadgeText(mode = prizeMode) {
         if (!liveMode) return "Sample Dance Card";
-        if (mode === "MAJOR") return "Major Prizes · Employees Only";
-        if (internsOnly) return "Minor Prizes · Interns & Guests Only";
-        return "Minor Prizes · All Guests";
+        if (mode === "INTERN_GUESTS") return "Interns & Guests";
+        return `${mode === "MAJOR" ? "Major" : "Minor"} Prizes · Employees Only`;
       }
 
-      function getCountLabel(count, mode = prizeMode, internsOnly = minorInternsOnly) {
+      function getCountLabel(count, mode = prizeMode) {
         if (!liveMode) return `${count} name${count === 1 ? "" : "s"}`;
-        if (mode === "MAJOR") return `${count} employee${count === 1 ? "" : "s"}`;
-        if (internsOnly) return `${count} intern / guest${count === 1 ? "" : "s"}`;
-        return `${count} arrived guest${count === 1 ? "" : "s"}`;
+        return mode === "INTERN_GUESTS"
+          ? `${count} intern / guest${count === 1 ? "" : "s"}`
+          : `${count} employee${count === 1 ? "" : "s"}`;
       }
 
       function setLedgerError(msg) {
@@ -1268,13 +1277,24 @@
         });
       }
 
-      function newBall(name, id, drop, role = "EMPLOYEE") {
+      function newBall(
+        name,
+        id,
+        drop,
+        role = "EMPLOYEE",
+        status = "ACTIVE",
+        prizeCategoriesWon = [],
+        hasUncategorizedWin = false
+      ) {
         const sizeJitter = secureIndex(4);
         const radius = computeBallBaseRadius(balls.length + 1) + sizeJitter;
         const ball = {
           id: id || `local-${++nextId}`,
           name,
           role: String(role || "EMPLOYEE").toUpperCase(),
+          status,
+          prizeCategoriesWon,
+          hasUncategorizedWin,
           color: colors[secureIndex(colors.length)],
           sizeJitter,
           radius,
@@ -1293,11 +1313,11 @@
         return ball;
       }
 
-      function resetBalls(names, includeAllRoles = false) {
+      function resetBalls(names) {
         balls.splice(0, balls.length);
         names.forEach((name, idx) => {
           const role = getSampleRole(name, idx);
-          if (!includeAllRoles && !isRoleEligible(role, prizeMode, minorInternsOnly)) return;
+          if (!isRoleEligible(role, prizeMode)) return;
           newBall(name, null, false, role);
         });
         syncBallSizes();
@@ -1344,8 +1364,8 @@
         settleBallArray(balls);
       }
 
-      function addDroppedBall(name, id, role = "EMPLOYEE") {
-        const ball = newBall(name, id, true, role);
+      function addDroppedBall(name, id, role = "EMPLOYEE", status = "ACTIVE", prizeCategoriesWon = [], hasUncategorizedWin = false) {
+        const ball = newBall(name, id, true, role, status, prizeCategoriesWon, hasUncategorizedWin);
         // Choose the horizontal position with the most open space on the floor
         let bestX = 175 + secureIndex(530);
         let bestMinDist = -1;
@@ -2184,7 +2204,7 @@
         }
       }
 
-      function playBallOpeningCutscene(name, message, ballColor, fast) {
+      function playBallOpeningCutscene(name, ballColor, fast) {
         clearCutsceneTimers();
         const overlay = element("cutsceneOverlay");
         const capsule = element("capsuleBall");
@@ -2194,7 +2214,6 @@
         capsule.style.setProperty("--ball-color", ballColor || "#e8c878");
         element("cutsceneKicker").textContent = chosenKicker;
         element("cutsceneWinnerName").textContent = name;
-        element("cutsceneMessage").textContent = message || "Dearest, you are the Diamond of the Season! 💎";
         element("cutsceneCaption").textContent = "The royal capsule trembles with anticipation…";
 
         overlay.classList.remove("phase-open", "phase-reveal");
@@ -2229,15 +2248,11 @@
         });
       }
 
-      async function announceWinner(name, result, ball) {
+      async function announceWinner(name, ball) {
         const fast = reducedMotion || element("skipAnimationButton").dataset.skipReveal === "true";
         element("skipAnimationButton").dataset.skipReveal = "false";
 
-        const message = result && result.message
-          ? result.message
-          : "Dearest, you are the Diamond of the Season! 💎";
-
-        await playBallOpeningCutscene(name, message, ball ? ball.color : "#e8c878", fast);
+        await playBallOpeningCutscene(name, ball ? ball.color : "#e8c878", fast);
 
         element("announcement").textContent = `Revealed winner: ${name}.`;
         addHistory(name, "");
@@ -2402,7 +2417,7 @@
         winnerResult = null;
         if (name) {
           element("skipAnimationButton").dataset.skipReveal = skipAnimation ? "true" : "false";
-          void announceWinner(name, result, ball);
+          void announceWinner(name, ball);
         } else {
           machineStatus.textContent = "No bauble was drawn. Please try again.";
           setControlsAfterPick();
@@ -2511,17 +2526,27 @@
           const existing = balls.find((b) => String(b.id) === String(participant.id));
           if (existing) {
             existing.role = String(participant.role || "EMPLOYEE").toUpperCase();
+            existing.status = participant.status;
+            existing.prizeCategoriesWon = participant.prizeCategoriesWon || [];
+            existing.hasUncategorizedWin = Boolean(participant.hasUncategorizedWin);
             existing.disintegrating = false;
             existing.disintegrateProgress = 0;
           } else if (!existingIds.has(String(participant.id))) {
-            addDroppedBall(String(participant.name), String(participant.id), String(participant.role || "EMPLOYEE").toUpperCase());
+            addDroppedBall(
+              String(participant.name),
+              String(participant.id),
+              String(participant.role || "EMPLOYEE").toUpperCase(),
+              participant.status,
+              participant.prizeCategoriesWon || [],
+              Boolean(participant.hasUncategorizedWin),
+            );
           }
         });
         syncBallSizes();
         namesInput.value = incoming.map((participant) => String(participant.name)).join("\n");
-        element("liveBanner").textContent = getModeBadgeText(prizeMode, minorInternsOnly);
-        element("nameCounter").textContent = getCountLabel(incoming.length, prizeMode, minorInternsOnly);
-        machineStatus.textContent = `${getCountLabel(incoming.length, prizeMode, minorInternsOnly)} in the ballroom vitrine.`;
+        element("liveBanner").textContent = getModeBadgeText(prizeMode);
+        element("nameCounter").textContent = getCountLabel(incoming.length, prizeMode);
+        machineStatus.textContent = `${getCountLabel(incoming.length, prizeMode)} in the ballroom vitrine.`;
       }
 
       async function applyLivePayload(payload) {
@@ -2529,41 +2554,34 @@
         latestLiveParticipants = allParticipants;
 
         const incomingSettings = payload && payload.clawSettings ? payload.clawSettings : null;
-        const nextPrizeMode = incomingSettings && incomingSettings.prizeCategory === "MAJOR" ? "MAJOR" : "MINOR";
-        const nextMinorInternsOnly = nextPrizeMode === "MAJOR"
-          ? false
-          : Boolean(incomingSettings && incomingSettings.minorInternsOnly);
-        const filterChanged = nextPrizeMode !== prizeMode || nextMinorInternsOnly !== minorInternsOnly;
+        const nextPrizeMode = incomingSettings && incomingSettings.prizeCategory === "INTERN_GUESTS"
+          ? "INTERN_GUESTS"
+          : incomingSettings && incomingSettings.prizeCategory === "MAJOR"
+            ? "MAJOR"
+            : "MINOR";
+        const filterChanged = nextPrizeMode !== prizeMode;
 
         prizeMode = nextPrizeMode;
-        minorInternsOnly = nextMinorInternsOnly;
 
-        let incoming = allParticipants.filter((participant) =>
-          removeWinner
-            ? participant.status === "ACTIVE"
-            : participant.status === "ACTIVE" || participant.status === "WON"
+        const incoming = allParticipants.filter((participant) =>
+          (participant.status === "ACTIVE" || participant.status === "WON") &&
+          isParticipantEligible(participant, prizeMode)
         );
-        if (incoming.length === 0 && !removeWinner) {
-          incoming = allParticipants.filter((participant) => participant.status === "ACTIVE" || participant.status === "WON");
-        }
-        incoming = incoming.filter((participant) => isRoleEligible(participant.role, prizeMode, minorInternsOnly));
 
         if (filterChanged) {
-          const ineligibleBalls = balls.filter((b) => !isRoleEligible(b.role, prizeMode, minorInternsOnly));
+          const ineligibleBalls = balls.filter((ball) => !isBallEligible(ball, prizeMode));
           if (ineligibleBalls.length > 0) {
             busy = true;
             enableControls(false);
-            machineStatus.textContent = prizeMode === "MAJOR"
-              ? "Major Prizes selected — Interns & Guests are leaving the vitrine…"
-              : "Only Interns & Guests selected — Employees are leaving the vitrine…";
-            ineligibleBalls.forEach((b) => {
-              b.disintegrating = true;
-              b.disintegrateProgress = 0;
+            machineStatus.textContent = `Updating the ${getModeBadgeText(prizeMode)} pool…`;
+            ineligibleBalls.forEach((ball) => {
+              ball.disintegrating = true;
+              ball.disintegrateProgress = 0;
             });
             playTone("disintegrate");
             await new Promise((resolve) => window.setTimeout(resolve, reducedMotion ? 80 : 650));
             syncLiveBallsImmediate(incoming);
-            balls.forEach((b) => { b.settled = false; });
+            balls.forEach((ball) => { ball.settled = false; });
             busy = false;
             enableControls(true);
             if (queuedLivePayload) {
@@ -2639,11 +2657,9 @@
 
         if (liveMode) {
           if (balls.length === 0) {
-            machineStatus.textContent = prizeMode === "MAJOR"
-              ? "No arrived employees are in the vitrine yet."
-              : minorInternsOnly
-                ? "No arrived interns or guests are in the vitrine yet."
-                : "No arrived guests are in the vitrine yet.";
+            machineStatus.textContent = prizeMode === "INTERN_GUESTS"
+              ? "No arrived interns or guests are in the vitrine yet."
+              : "No arrived employees are in the vitrine yet.";
             return;
           }
           busy = true;
@@ -2653,7 +2669,7 @@
             const response = await fetch("/api/events/select-winner", {
               method: "POST",
               headers: { "Content-Type": "application/json", Accept: "application/json" },
-              body: JSON.stringify({ removeWinner, prizeCategory: prizeMode, minorInternsOnly })
+              body: JSON.stringify({ removeWinner, prizeCategory: prizeMode })
             });
             const payload = await response.json();
             if (response.status === 401) {
@@ -2672,13 +2688,11 @@
           return;
         }
 
-        let names = readNames().filter((name) => isRoleEligible(getSampleRole(name), prizeMode, minorInternsOnly));
+        let names = readNames().filter((name) => isRoleEligible(getSampleRole(name), prizeMode));
         if (names.length === 0) {
-          machineStatus.textContent = prizeMode === "MAJOR"
-            ? "No eligible employees remain in the Society Ledger."
-            : minorInternsOnly
-              ? "No eligible interns or guests remain in the Society Ledger."
-              : "No guests remain in the Society Ledger.";
+          machineStatus.textContent = prizeMode === "INTERN_GUESTS"
+            ? "No eligible interns or guests remain in the Society Ledger."
+            : "No eligible employees remain in the Society Ledger.";
           return;
         }
 

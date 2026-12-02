@@ -12,6 +12,15 @@ export function GuestLedger({ onLogout }: { onLogout: () => void }) {
   const [selectedGuestIds, setSelectedGuestIds] = useState<string[]>([]);
   const [isDeletingGuests, setIsDeletingGuests] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [awaitingPageIndex, setAwaitingPageIndex] = useState(0);
+  const [searchTerm, setSearchTerm] = useState('');
+  const searchQuery = searchTerm.trim().toLowerCase();
+  const awaitingPageCount = Math.ceil(
+    (hostState?.participants.filter((participant) =>
+      participant.status === 'INACTIVE' && participant.name.toLowerCase().includes(searchQuery),
+    ).length ?? 0) / 5,
+  );
+  const currentAwaitingPageIndex = Math.min(awaitingPageIndex, Math.max(awaitingPageCount - 1, 0));
 
   const refreshHost = useCallback(async () => {
     const payload = await apiRequest<HostPayload>('/api/event');
@@ -34,6 +43,12 @@ export function GuestLedger({ onLogout }: { onLogout: () => void }) {
     });
     return () => stream.close();
   }, [refreshHost]);
+
+  useEffect(() => {
+    if (awaitingPageIndex !== currentAwaitingPageIndex) {
+      setAwaitingPageIndex(currentAwaitingPageIndex);
+    }
+  }, [awaitingPageIndex, currentAwaitingPageIndex]);
 
   const addGuest = async (event: FormEvent) => {
     event.preventDefault();
@@ -95,6 +110,16 @@ export function GuestLedger({ onLogout }: { onLogout: () => void }) {
     (participant) => participant.status === 'ACTIVE' || participant.status === 'WON',
   );
   const inactiveNames = hostState.participants.filter((participant) => participant.status === 'INACTIVE');
+  const matchingArrivedNames = arrivedNames.filter((participant) =>
+    participant.name.toLowerCase().includes(searchQuery),
+  );
+  const matchingInactiveNames = inactiveNames.filter((participant) =>
+    participant.name.toLowerCase().includes(searchQuery),
+  );
+  const visibleInactiveNames = matchingInactiveNames.slice(
+    currentAwaitingPageIndex * 5,
+    (currentAwaitingPageIndex + 1) * 5,
+  );
   const wonNames = hostState.participants.filter(
     (participant) => participant.status === 'WON' || participant.hasWon,
   );
@@ -165,10 +190,17 @@ export function GuestLedger({ onLogout }: { onLogout: () => void }) {
         </aside>
 
         <main className="panel main-panel">
-          <div className="ticker" aria-live="polite">
-            {(hostState.gossip.length > 0 ? hostState.gossip : ['The ballroom is ready for a new season.']).map((line, index) => (
-              <span key={`${index}-${line}`}>{line}</span>
-            ))}
+          <div className="guest-search">
+            <input
+              type="search"
+              aria-label="Search guests"
+              placeholder="Search guests by name"
+              value={searchTerm}
+              onChange={(event) => {
+                setSearchTerm(event.target.value);
+                setAwaitingPageIndex(0);
+              }}
+            />
           </div>
           <div className="print-actions">
             <button type="button" className="secondary-button" onClick={() => window.print()} disabled={isLocalAddress}>
@@ -182,7 +214,9 @@ export function GuestLedger({ onLogout }: { onLogout: () => void }) {
               <div className="guest-list">
                 {inactiveNames.length === 0 ? (
                   <p className="empty-state">No guests have arrived yet. The ballroom awaits.</p>
-                ) : inactiveNames.map((participant) => (
+                ) : matchingInactiveNames.length === 0 ? (
+                  <p className="empty-state">No awaiting guests match your search.</p>
+                ) : visibleInactiveNames.map((participant) => (
                   <article
                     key={participant.id}
                     className={`guest-card-item inactive ${selectedGuestIds.includes(participant.id) ? 'selected' : ''}`}
@@ -228,6 +262,29 @@ export function GuestLedger({ onLogout }: { onLogout: () => void }) {
                   </article>
                 ))}
               </div>
+              {awaitingPageCount > 1 && (
+                <nav className="pagination-controls" aria-label="Awaiting invitation pages">
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => setAwaitingPageIndex(currentAwaitingPageIndex - 1)}
+                    disabled={currentAwaitingPageIndex === 0}
+                  >
+                    Back
+                  </button>
+                  <span aria-live="polite">
+                    Page {currentAwaitingPageIndex + 1} of {awaitingPageCount}
+                  </span>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => setAwaitingPageIndex(currentAwaitingPageIndex + 1)}
+                    disabled={currentAwaitingPageIndex === awaitingPageCount - 1}
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
             </section>
 
             <section className="list-panel">
@@ -235,7 +292,9 @@ export function GuestLedger({ onLogout }: { onLogout: () => void }) {
               <div className="guest-list">
                 {arrivedNames.length === 0 ? (
                   <p className="empty-state">No guests have arrived yet. The ballroom awaits.</p>
-                ) : arrivedNames.map((participant) => {
+                ) : matchingArrivedNames.length === 0 ? (
+                  <p className="empty-state">No arrived guests match your search.</p>
+                ) : matchingArrivedNames.map((participant) => {
                   const isChosen = participant.status === 'WON' || participant.hasWon;
                   const roleLabel = participant.role === 'EMPLOYEE' ? 'Employee' : 'Intern / Guest';
                   const activatedAt = participant.activatedAt ? new Date(participant.activatedAt) : null;

@@ -7,30 +7,39 @@ class SelectionConflictError extends Error {}
 
 export async function pickWinner(
   removeWinner = false,
-  prizeCategory: 'MINOR' | 'MAJOR' = 'MINOR',
-  minorInternsOnly = false,
+  prizeCategory: 'MINOR' | 'MAJOR' | 'INTERN_GUESTS' = 'MINOR',
 ): Promise<{
   participant: Participant;
   prize: { id: string; name: string; category: string } | null;
 } | null> {
   const event = await ensureEvent();
-  const roleFilter = prizeCategory === 'MAJOR'
-    ? { role: 'EMPLOYEE' }
-    : minorInternsOnly
-      ? { role: 'INTERN' }
-      : {};
+  const roleFilter = { role: prizeCategory === 'INTERN_GUESTS' ? 'INTERN' : 'EMPLOYEE' };
 
-  let active = await prisma.participant.findMany({
-    where: { eventId: event.id, status: 'ACTIVE', ...roleFilter },
+  const active = await prisma.participant.findMany({
+    where: {
+      eventId: event.id,
+      ...roleFilter,
+      ...(removeWinner
+        ? {
+          OR: [
+            { status: 'ACTIVE' },
+            {
+              status: 'WON',
+              winners: {
+                none: {
+                  OR: [
+                    { prizeCategory },
+                    { prizeCategory: null },
+                  ],
+                },
+              },
+            },
+          ],
+        }
+        : { status: { in: ['ACTIVE', 'WON'] } }),
+    },
     orderBy: { activatedAt: 'asc' },
   });
-
-  if (active.length === 0 && !removeWinner) {
-    active = await prisma.participant.findMany({
-      where: { eventId: event.id, status: { in: ['ACTIVE', 'WON'] }, ...roleFilter },
-      orderBy: { activatedAt: 'asc' },
-    });
-  }
 
   if (active.length === 0) return null;
 
@@ -39,6 +48,13 @@ export async function pickWinner(
   try {
     await prisma.$transaction(async (tx) => {
       if (removeWinner) {
+        const existingCategoryWin = await tx.winner.findFirst({
+          where: { eventId: event.id, participantId: participant.id, prizeCategory },
+        });
+        if (existingCategoryWin) {
+          throw new SelectionConflictError();
+        }
+
         const claimedParticipant = await tx.participant.updateMany({
           where: { id: participant.id, status: participant.status },
           data: { status: 'WON' },
@@ -52,6 +68,7 @@ export async function pickWinner(
         data: {
           eventId: event.id,
           participantId: participant.id,
+          prizeCategory,
           roundNumber: event.currentRound,
         },
       });
