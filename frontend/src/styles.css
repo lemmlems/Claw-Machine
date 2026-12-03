@@ -1487,6 +1487,7 @@ h1, h2, h3, h4 {
   .topbar,
   .sidebar,
   .ticker,
+  .guest-search,
   .print-actions,
   .columns {
     display: none !important;
@@ -1531,7 +1532,7 @@ h1, h2, h3, h4 {
   .print-ticket-page {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
-    grid-template-rows: repeat(2, 92mm);
+    grid-template-rows: repeat(2, 88mm);
     gap: 6mm 5mm;
     width: 100%;
     padding: 7mm;
@@ -1546,7 +1547,7 @@ h1, h2, h3, h4 {
 
   .print-ticket {
     position: relative;
-    height: 92mm;
+    height: 88mm;
     background:
       radial-gradient(circle at top, rgba(248, 229, 195, 0.78), transparent 45%),
       linear-gradient(135deg, #f8f2e8 0%, #f2dfe7 48%, #dfeaf8 100%);
